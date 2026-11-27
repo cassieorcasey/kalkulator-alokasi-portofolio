@@ -1,31 +1,12 @@
-# Kalkulator Alokasi Portofolio
+# Portfolio Allocation Calculator
 
-Hitung pembagian modal ke RDPU, SBN, dan saham berdasarkan target profit tahunan.
+Splits a sum of money between money market funds (RDPU), government bonds (SBN) and stocks so that an annual profit target is met while an emergency fund stays in RDPU.
 
-Program ini menjawab pertanyaan seperti ini: modal saya 100 juta, 20 juta harus tetap jadi dana siaga, dan saya ingin profit 9 juta per tahun. Berapa yang perlu saya taruh di setiap instrumen?
+## Example
 
-Setiap syarat menjadi satu persamaan linear, jadi pertanyaannya berubah menjadi Sistem Persamaan Linear Tiga Variabel (SPLTV). Solver-nya ditulis manual dengan Gaussian elimination, lalu diverifikasi terhadap `numpy` di unit test.
-
-## Demo
+Capital Rp100,000,000, 20% emergency fund, default returns, target Rp9,000,000 a year. The program's interface is in Indonesian; this is its real output:
 
 ```
-Total modal (Rp): 100.000.000
-
-Dana siaga di RDPU:
-  1. Konservatif   40,0%  (Rp40.000.000)
-  2. Moderat       20,0%  (Rp20.000.000)
-  3. Agresif       10,0%  (Rp10.000.000)
-  4. Nominal sendiri, mis. 6 x pengeluaran bulanan
-Pilih [1-4]: 2
-
-Estimasi return bersih tahunan (setelah pajak & biaya). Enter = default.
-  RDPU   [5,0%]:
-  SBN    [6,5%]:
-  Saham  [12,0%]:
-
-Target yang bisa dicapai: Rp6.200.000 – Rp10.600.000 per tahun
-Target profit per tahun (Rp): 9.000.000
-
 Alokasi:
   RDPU         Rp20.000.001   20,0%
   SBN          Rp29.090.909   29,1%
@@ -34,19 +15,26 @@ Alokasi:
 
 Target profit    Rp9.000.000
 Estimasi profit  Rp8.999.999,93  (selisih -Rp0,07)
-
-Catatan: profit adalah estimasi dari asumsi return, bukan jaminan.
 ```
 
-Coba naikkan target-nya. Porsi saham ikut membesar karena saham punya return tertinggi. Target lebih tinggi berarti risiko lebih besar.
+`Saham` is stocks and `selisih` is the gap between the estimate and the target. A period separates thousands and a comma marks decimals.
 
-## Model Matematika
+## Run
 
-| Variabel | Arti |
-|---|---|
-| $x$ | dana di Reksa Dana Pasar Uang (RDPU) |
-| $y$ | dana di Obligasi Negara (SBN) |
-| $z$ | dana di saham |
+Python 3.10 or newer.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python cli.py
+```
+
+Amounts can be typed as `100.000.000`, `Rp 100.000.000` or `100000000`, percentages as `6,5` or `6.5`. Press Enter to accept a default return.
+
+## The model
+
+With x in RDPU, y in SBN and z in stocks, the three requirements are three linear equations:
 
 $$
 \begin{bmatrix} 1 & 1 & 1 \\ r_x & r_y & r_z \\ 1 & 0 & 0 \end{bmatrix}
@@ -54,83 +42,30 @@ $$
 \begin{bmatrix} M \\ P \\ E \end{bmatrix}
 $$
 
-Baris pertama memastikan seluruh modal $M$ terbagi habis. Baris kedua memastikan total profit sama dengan target $P$. Baris ketiga mengunci dana siaga $E$ di RDPU. $r_x, r_y, r_z$ adalah estimasi return bersih tahunan setiap instrumen.
+M is the capital, P the target profit, E the emergency fund, and the r values are estimated net annual returns.
 
-Determinant-nya $\det(A) = r_z - r_y$. Artinya, sistem baru menjadi singular kalau return SBN sama dengan return saham.
+## Design decisions
 
-Target $P$ hanya menghasilkan alokasi tanpa nilai negatif kalau berada di feasible range ini:
-
-$$
-r_x E + (M - E)\min(r_y, r_z) \;\le\; P \;\le\; r_x E + (M - E)\max(r_y, r_z)
-$$
-
-Program menghitung range ini sebelum meminta target, lalu menolak target di luar range.
-
-## Installation
-
-Butuh Python 3.10 atau lebih baru.
-
-```bash
-python -m venv .venv
-```
-
-Aktifkan virtual environment:
-
-```bash
-# Windows (PowerShell)
-.venv\Scripts\activate
-
-# macOS / Linux
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-## Usage
-
-```bash
-python cli.py
-```
-
-Input rupiah boleh ditulis `100.000.000`, `Rp 100.000.000`, atau `100000000`. Persen boleh ditulis `6,5` atau `6.5`. Tekan Enter untuk memakai return default, dan Ctrl+C untuk keluar.
-
-## Testing
-
-```bash
-pytest              # semua test
-pytest -k gauss     # hanya test Gaussian elimination
-```
-
-`tests/test_solver.py` membandingkan `det3` dan `gauss_solve` dengan `numpy` pada matriks acak, menguji target yang tepat berada di batas range, dan memastikan total alokasi selalu sama dengan modal untuk 200 input acak. `tests/test_cli.py` menjalankan sesi CLI lengkap dengan input yang disimulasikan.
-
-## Project Structure
-
-```
-├── solver.py        # SPLTV: det3, Gaussian elimination, validasi, pembulatan
-├── cli.py           # command-line interface, tanpa perhitungan sendiri
-├── tests/
-│   ├── test_solver.py
-│   └── test_cli.py
-├── requirements.txt
-└── pytest.ini
-```
-
-`solver.py` tidak memakai `print`, `input`, maupun `numpy`. Semua perhitungan ada di sana, sehingga interface lain bisa memakai solver yang sama tanpa mengubah logikanya.
+- **Feasible range first.** No allocation is negative only when the target lies between $r_x E + (M - E)\min(r_y, r_z)$ and $r_x E + (M - E)\max(r_y, r_z)$. The program shows this range before asking for a target and rejects targets outside it.
+- **Singular case rejected early.** $\det(A) = r_z - r_y$, so the system cannot be solved when bonds and stocks return the same. Returns closer than 0.01 percentage points are refused.
+- **Rounding keeps the total exact.** SBN and stocks are rounded down to whole rupiah and the remainder goes to RDPU.
+- **Solver separate from interface.** `solver.py` has no `print`, `input` or NumPy. Its Gaussian elimination uses partial pivoting.
 
 ## Limitations
 
-Hasilnya hanya sebaik asumsi return yang kamu masukkan. Return saham bisa jauh di bawah estimasi, bahkan negatif. Pakai program ini untuk simulasi dan memahami trade-off antara target dan risiko, bukan sebagai saran investasi.
+- The result is only as good as the assumed returns. Stocks can return far less, or lose money. This is a simulation, not investment advice.
+- With capital of several billion rupiah or more, a target at the very edge of the range can crash with an `AssertionError`, because floating-point error exceeds a fixed tolerance.
+- Purchase units, such as stock lots or minimum SBN multiples, are ignored.
 
-Alokasi dibulatkan ke rupiah utuh. Program belum memperhitungkan satuan pembelian seperti lot saham atau kelipatan minimum SBN.
+## Tests
 
-## Roadmap
+```bash
+pytest              # all tests
+pytest -k gauss     # Gaussian elimination only
+```
 
-- Web app dengan Streamlit: slider target dan pie chart alokasi
-- Scenario testing untuk return saham (pesimis, dasar, optimis)
-- Input return kotor ditambah tarif pajak dan biaya
-- Pembulatan ke satuan pembelian setiap instrumen
-- Instrumen keempat, memanfaatkan `gauss_solve` yang sudah berlaku untuk matriks n×n
+`tests/test_solver.py` compares `det3` and `gauss_solve` with NumPy on random matrices, checks targets exactly at the range limits, and checks that 200 random inputs allocate exactly the capital. `tests/test_cli.py` runs full CLI sessions with simulated input.
+
+## License
+
+[MIT](LICENSE)
